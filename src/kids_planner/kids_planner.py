@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from agents import Agent, Runner, WebSearchTool
 
-from .prompts import INSTRUCTIONS
+from .prompts import build_instructions
 from .weather_tool import get_weekend_weather
 from .email_sender_tool import send_email
 
@@ -38,7 +38,7 @@ async def run() -> WeekendPlanEmail:
 
     agent = Agent(
         name="Planes con niños",
-        instructions=INSTRUCTIONS,
+        instructions=build_instructions(),
         model=model,
         tools=[get_weekend_weather, WebSearchTool()],
         output_type=WeekendPlanEmail,

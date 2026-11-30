@@ -2,7 +2,12 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-today = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%A %d de %B de %Y")
+# Nombres fijos en español: strftime depende del locale del proceso (en C/POSIX sale en inglés).
+WEEKDAYS_ES = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+MONTHS_ES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
 
 RULES = """
 - Busca planes con niños en Alcobendas, San Sebastián de los Reyes, Tres Cantos y el norte de Madrid Ciudad.
@@ -17,7 +22,17 @@ RULES = """
 - SIEMPRE que exista una web a la que acudir a buscar más información sobre el plan, inclúyela. No inventes webs.
 """
 
-INSTRUCTIONS = f"""
+def format_date_es(now: datetime) -> str:
+    """Devuelve la fecha en español, p. ej. 'jueves 26 de noviembre de 2026'."""
+    return f"{WEEKDAYS_ES[now.weekday()]} {now.day} de {MONTHS_ES[now.month - 1]} de {now.year}"
+
+
+def build_instructions(now: datetime | None = None) -> str:
+    """Construye las instrucciones del agente con la fecha actual (zona Europe/Madrid)."""
+    if now is None:
+        now = datetime.now(ZoneInfo("Europe/Madrid"))
+    today = format_date_es(now)
+    return f"""
 Hoy es {today}. Ayudas a familias a encontrar planes que hacer este viernes por la tarde, sábado y domingo.
 
 ## Reglas
