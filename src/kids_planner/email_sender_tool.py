@@ -78,11 +78,14 @@ def send_email(subject: str, body: str, html_body: str | None = None) -> str:
 
     recipients_raw = os.getenv("EMAIL_RECIPIENTS", "") if dry_run else os.environ["EMAIL_RECIPIENTS"]
     recipients = [r.strip() for r in re.split(r"[,;\n]", recipients_raw) if r.strip()]
-    if not recipients:
-        raise ValueError("EMAIL_RECIPIENTS is empty.")
     bad = [r for r in recipients if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", r)]
     if bad:
         raise ValueError(f"EMAIL_RECIPIENTS contains invalid address(es): {bad}")
+    if not recipients:
+        if not dry_run:
+            raise ValueError("EMAIL_RECIPIENTS is empty.")
+        # En dry-run EMAIL_RECIPIENTS es opcional: nada se envía de verdad.
+        recipients = ["dry-run@localhost"]
     if not subject.strip() or not body.strip():
         raise ValueError("Refusing to send an email with an empty subject or body.")
 
