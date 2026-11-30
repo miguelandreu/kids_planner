@@ -5,8 +5,6 @@ import pytest
 from kids_planner import email_sender_tool
 from kids_planner.email_sender_tool import is_dry_run, send_email
 
-from .conftest import call_tool
-
 
 @pytest.fixture
 def smtp(monkeypatch):
@@ -21,7 +19,7 @@ def smtp(monkeypatch):
 
 def send(**overrides):
     args = {"subject": "Planes", "body": "Sábado: parque"} | overrides
-    return call_tool(send_email, **args)
+    return send_email(**args)
 
 
 @pytest.mark.parametrize("value, expected", [("1", True), ("TRUE", True), (" yes ", True), ("on", True),
@@ -29,6 +27,11 @@ def send(**overrides):
 def test_is_dry_run(monkeypatch, value, expected):
     monkeypatch.setenv("DRY_RUN", value)
     assert is_dry_run() is expected
+
+
+def test_send_email_is_not_an_agent_tool():
+    assert callable(send_email)
+    assert not hasattr(send_email, "on_invoke_tool")
 
 
 def test_sends_one_message_to_all_recipients(smtp):
@@ -75,55 +78,36 @@ def test_dry_run_does_not_require_recipients(monkeypatch, smtp, capsys, unset):
 
     assert result.startswith("DRY RUN")
     assert "To: dry-run@localhost" in capsys.readouterr().out
-    assert email_sender_tool._email_sent is True
 
 
 def test_empty_recipients_is_rejected_outside_dry_run(monkeypatch, smtp):
     monkeypatch.setenv("EMAIL_RECIPIENTS", " ; ")
-    send()
+    with pytest.raises(ValueError):
+        send()
     smtp.send_message.assert_not_called()
-    assert email_sender_tool._email_sent is False
 
 
-def test_second_call_is_blocked_by_guard(smtp):
-    send()
-    result = send()
-
-    assert "YA se envió" in result
-    smtp.send_message.assert_called_once()
+def test_smtp_failure_propagates(smtp):
+    smtp.send_message.side_effect = OSError("boom")
+    with pytest.raises(OSError):
+        send()
 
 
-def test_dry_run_also_counts_for_guard(monkeypatch, smtp):
-    monkeypatch.setenv("DRY_RUN", "1")
-    send()
-    assert "YA se envió" in send()
-
-
-def test_failed_send_can_be_retried(smtp):
-    smtp.send_message.side_effect = [OSError("boom"), {}]
-
-    first = send()
-    second = send()
-
-    assert "sent to" not in first
-    assert "sent to 3 recipient(s)" in second
-    assert smtp.send_message.call_count == 2
-
-
-def test_refused_recipients_is_not_counted_as_sent(smtp):
+def test_refused_recipients_raises(smtp):
     smtp.send_message.return_value = {"a@test.com": (550, b"no")}
-    send()
-    assert email_sender_tool._email_sent is False
+    with pytest.raises(RuntimeError):
+        send()
 
 
 @pytest.mark.parametrize("overrides", [{"subject": "  "}, {"body": ""}])
 def test_empty_subject_or_body_is_rejected(smtp, overrides):
-    send(**overrides)
+    with pytest.raises(ValueError):
+        send(**overrides)
     smtp.send_message.assert_not_called()
-    assert email_sender_tool._email_sent is False
 
 
 def test_invalid_recipient_is_rejected(monkeypatch, smtp):
     monkeypatch.setenv("EMAIL_RECIPIENTS", "ok@test.com, no-es-un-email")
-    send()
+    with pytest.raises(ValueError):
+        send()
     smtp.send_message.assert_not_called()

@@ -17,9 +17,8 @@ SMTP_ENV = {
 
 @pytest.fixture(autouse=True)
 def isolated_env(monkeypatch):
-    """Entorno hermético: sin .env real, sin DRY_RUN y con el guard de email reiniciado."""
+    """Entorno hermético: sin .env real y sin DRY_RUN."""
     monkeypatch.setattr(email_sender_tool, "load_dotenv", lambda: None)
-    monkeypatch.setattr(email_sender_tool, "_email_sent", False)
     monkeypatch.delenv("DRY_RUN", raising=False)
     monkeypatch.delenv("EMAIL_FROM", raising=False)
     for key, value in SMTP_ENV.items():
