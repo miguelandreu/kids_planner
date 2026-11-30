@@ -63,6 +63,28 @@ def test_dry_run_prints_and_does_not_connect(monkeypatch, smtp, capsys):
     email_sender_tool.smtplib.SMTP.assert_not_called()
 
 
+@pytest.mark.parametrize("unset", [True, False])
+def test_dry_run_does_not_require_recipients(monkeypatch, smtp, capsys, unset):
+    monkeypatch.setenv("DRY_RUN", "1")
+    if unset:
+        monkeypatch.delenv("EMAIL_RECIPIENTS")
+    else:
+        monkeypatch.setenv("EMAIL_RECIPIENTS", "")
+
+    result = send()
+
+    assert result.startswith("DRY RUN")
+    assert "To: dry-run@localhost" in capsys.readouterr().out
+    assert email_sender_tool._email_sent is True
+
+
+def test_empty_recipients_is_rejected_outside_dry_run(monkeypatch, smtp):
+    monkeypatch.setenv("EMAIL_RECIPIENTS", " ; ")
+    send()
+    smtp.send_message.assert_not_called()
+    assert email_sender_tool._email_sent is False
+
+
 def test_second_call_is_blocked_by_guard(smtp):
     send()
     result = send()
