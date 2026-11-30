@@ -4,7 +4,7 @@ An AI agent that emails a weekend plan for families with young children. Every T
 
 1. Fetches the Friday–Sunday weather forecast from [Open-Meteo](https://open-meteo.com/) (free, no API key).
 2. Searches the web for kids' activities in Alcobendas, San Sebastián de los Reyes, Tres Cantos and northern Madrid.
-3. Emails a summary (forecast + plans by day and morning/afternoon) to a fixed list of recipients.
+3. Writes a summary (forecast + plans by day and morning/afternoon) as structured output, which plain Python code then emails to a fixed list of recipients.
 
 Built with the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/). The agent's instructions live in [`prompts.py`](src/kids_planner/prompts.py) and are written in Spanish.
 
@@ -12,10 +12,10 @@ Built with the [OpenAI Agents SDK](https://openai.github.io/openai-agents-python
 
 ```
 src/kids_planner/
-  kids_planner.py       # entrypoint: builds the agent, runs it, sets the exit code
+  kids_planner.py       # entrypoint: runs the agent, sends its email, sets the exit code
   prompts.py            # agent instructions
   weather_tool.py       # get_weekend_weather tool (Open-Meteo)
-  email_sender_tool.py  # send_email tool (SMTP, one email per run)
+  email_sender_tool.py  # send_email function (SMTP), called by code, not by the agent
   preparation.ipynb     # exploration notebook
 tests/                  # unit tests + live Open-Meteo tests
 .github/workflows/
@@ -54,7 +54,15 @@ Set these as environment variables (a local `.env` file is loaded automatically)
 
 \* Not needed in dry-run mode (except that `OPENAI_API_KEY` is always required).
 
-Recipients are deliberately **not** a tool argument, so the model cannot send mail anywhere else. All recipients receive a single message and can see each other.
+Recipients come only from `EMAIL_RECIPIENTS`, so the model cannot send mail anywhere else. All recipients receive a single message and can see each other.
+
+### Why sending is not an agent tool
+
+The agent only *writes* the email: its final output is a `WeekendPlanEmail` (`has_plans`, `subject`, `body`, `html_body`). `main()` then calls `send_email` once, as ordinary code. Compared with exposing `send_email` as a tool, this:
+
+- saves one full model turn per run (after a tool call the model has to be called again with the whole conversation, including the web search results, just to acknowledge the send) and the tool schema in every request;
+- avoids paying twice for the email text (once as tool arguments, again when the model restates it in its final answer);
+- makes sending deterministic: exactly one email per run, no retries driven by the model, and the exit code comes from the real send result instead of parsing the agent's reply.
 
 ## Usage
 
@@ -73,10 +81,10 @@ uv run kids-planner
 | Situation | Exit code |
 |---|---|
 | Email sent (or dry-run printed it) | `0` |
-| Email not sent because the agent reported "no hay planes disponibles" | `0` |
-| Email not sent for any other reason, or any exception (weather API, SMTP, max turns…) | `1` |
+| Email not sent because the agent returned `has_plans: false` | `0` |
+| Any exception (weather API, SMTP, invalid recipients, empty subject/body, max turns…) | `1` |
 
-The agent is limited to 25 turns (`MAX_TURNS` in `kids_planner.py`). Only one email can be sent per run: a second `send_email` call is refused, so agent retries cannot produce duplicates.
+The agent is limited to 25 turns (`MAX_TURNS` in `kids_planner.py`). Only one email can be sent per run, because the code calls `send_email` exactly once after the agent finishes.
 
 ## Tests
 

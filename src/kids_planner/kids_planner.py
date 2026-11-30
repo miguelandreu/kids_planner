@@ -1,21 +1,37 @@
 import argparse
 import asyncio
 import os
-import sys
 
 from dotenv import load_dotenv
+from pydantic import BaseModel, Field
 
 from agents import Agent, Runner, WebSearchTool
 
 from .prompts import INSTRUCTIONS
 from .weather_tool import get_weekend_weather
-from .email_sender_tool import email_was_sent, send_email
+from .email_sender_tool import send_email
 
-NO_PLANS_TEXT = "no hay planes disponibles"
 MAX_TURNS = 25  # el defecto del SDK es 10; las búsquedas web consumen varios turnos
 
 
-async def run():
+class WeekendPlanEmail(BaseModel):
+    """Correo que redacta el agente. Lo envía después send_email, fuera del agente."""
+
+    has_plans: bool = Field(
+        description="false si no hay planes disponibles para el fin de semana: en ese caso no se envía ningún correo.")
+    subject: str = Field(
+        description="Asunto del correo, breve y concreto (máx. ~80 caracteres). No puede estar vacío si has_plans es true.")
+    body: str = Field(
+        description="Contenido en texto plano, siempre obligatorio. Empieza con una línea resumen del tiempo del fin "
+                    "de semana y estructúralo por día y por franja (mañana, tarde). Para cada plan incluye: nombre, "
+                    "lugar o municipio, si es de interior o exterior, por qué encaja con el tiempo previsto y, si lo "
+                    "tienes, el enlace. Si has_plans es false, explica brevemente por qué no hay planes.")
+    html_body: str | None = Field(
+        description="Versión HTML del mismo contenido que body, con títulos por día y enlaces clicables. "
+                    "null si no estás seguro de generar HTML válido o si has_plans es false.")
+
+
+async def run() -> WeekendPlanEmail:
 
     model = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 
@@ -24,7 +40,8 @@ async def run():
         name="Planes con niños",
         instructions=INSTRUCTIONS,
         model=model,
-        tools=[get_weekend_weather, WebSearchTool(), send_email],
+        tools=[get_weekend_weather, WebSearchTool()],
+        output_type=WeekendPlanEmail,
     )
 
     result = await Runner.run(
@@ -33,7 +50,7 @@ async def run():
         max_turns=MAX_TURNS,
     )
 
-    return str(result.final_output)
+    return result.final_output
 
 
 def main():
@@ -45,18 +62,15 @@ def main():
     load_dotenv()
     if args.dry_run:
         os.environ["DRY_RUN"] = "1"
-    output = asyncio.run(run())
-    print(output)
+    plan = asyncio.run(run())
 
-    # Salida != 0 si no se envió el correo, salvo que el agente indique que no hay planes
-    # (en ese caso el prompt le ordena no enviar nada y no es un fallo).
-    if email_was_sent():
-        return
-    if NO_PLANS_TEXT in output.lower():
+    # El envío es código determinista: una sola llamada, sin coste de tokens. Si falla,
+    # la excepción se propaga y el proceso termina con código 1.
+    if not plan.has_plans:
+        print(plan.body)
         print("Sin planes disponibles: no se envió correo.")
         return
-    print("ERROR: el correo no se envió y el agente no indicó que no hubiera planes.", file=sys.stderr)
-    sys.exit(1)
+    print(send_email(plan.subject, plan.body, plan.html_body))
 
 
 if __name__ == "__main__":
