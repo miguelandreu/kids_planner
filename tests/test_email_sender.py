@@ -47,6 +47,23 @@ def test_sends_one_message_to_all_recipients(smtp):
     assert msg.get_body(("html",)) is not None
 
 
+def test_html_part_is_sanitized(smtp):
+    send(html_body='<p>hola</p><script>evil()</script><img src="http://t.example/p.gif">')
+
+    msg = smtp.send_message.call_args.args[0]
+    html = msg.get_body(("html",)).get_content()
+    assert "hola" in html
+    assert "script" not in html and "evil" not in html and "<img" not in html
+
+
+def test_html_empty_after_cleaning_sends_plain_text_only(smtp):
+    send(html_body="<script>evil()</script><img src='http://t.example/p.gif'>")
+
+    msg = smtp.send_message.call_args.args[0]
+    assert msg.get_body(("html",)) is None
+    assert msg.get_body(("plain",)) is not None
+
+
 def test_port_465_uses_implicit_tls(monkeypatch, smtp):
     monkeypatch.setenv("SMTP_PORT", "465")
     send()

@@ -18,6 +18,8 @@ from email.message import EmailMessage
 
 from dotenv import load_dotenv
 
+from kids_planner.html_sanitizer import has_visible_text, sanitize_html
+
 _TIMEOUT_SECONDS = 30
 
 
@@ -49,6 +51,11 @@ def send_email(subject: str, body: str, html_body: str | None = None) -> str:
         recipients = ["dry-run@localhost"]
     if not subject.strip() or not body.strip():
         raise ValueError("Refusing to send an email with an empty subject or body.")
+
+    if html_body:
+        html_body = sanitize_html(html_body)
+        if not has_visible_text(html_body):
+            html_body = None
 
     msg = EmailMessage()
     msg["Subject"] = subject.strip()

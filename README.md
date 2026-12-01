@@ -54,7 +54,7 @@ Set these as environment variables (a local `.env` file is loaded automatically)
 
 \* Not needed in dry-run mode (except that `OPENAI_API_KEY` is always required).
 
-Recipients come only from `EMAIL_RECIPIENTS`, so the model cannot send mail anywhere else. All recipients receive a single message and can see each other.
+Recipients come only from `EMAIL_RECIPIENTS`, so the model cannot send mail anywhere else. The email content is not trusted either: the HTML part is cleaned with an allow-list (basic tags, http/https links only, no images, scripts or forms), and if nothing visible is left only the plain-text part is sent. Link hosts are NOT checked against the search results, so a link to an attacker-chosen http(s) site can still get through. All recipients receive a single message and can see each other.
 
 ### Why sending is not an agent tool
 
